@@ -17,7 +17,7 @@ body {
 }
 
 .container {
-    max-width: 800px;
+    max-width: 900px;
     margin: 0 auto;
 }
 
@@ -110,6 +110,33 @@ li {
     border-left: 3px solid #00ACFF;
     margin: 15px 0;
 }
+
+hr {
+    border: none;
+    border-top: 1px solid #000080;
+    margin: 30px 0;
+}
+
+.toc {
+    background: #001530;
+    padding: 20px;
+    border-radius: 5px;
+    margin-bottom: 20px;
+}
+
+.toc ul {
+    list-style: none;
+    padding-left: 0;
+}
+
+.toc li {
+    margin: 5px 0;
+}
+
+.toc a {
+    display: block;
+    padding: 3px 0;
+}
 </style>
 </head>
 <body>
@@ -119,36 +146,94 @@ li {
 
     <div class="content">
         <p><strong>htaccess-Verwaltungstool für Apache-Webserver</strong></p>
-        <p>PowerAccess ist ein PHP-basiertes Tool zur einfachen Verwaltung von htaccess-Verzeichnisschutz über eine Weboberfläche.</p>
+        <p>PowerAccess ist ein PHP-basiertes Tool zur einfachen Verwaltung von htaccess-Verzeichnisschutz über eine Weboberfläche. Mit PowerAccess können Webmaster ohne technische Kenntnisse Verzeichnisse auf ihrem Webserver mit einem Passwortschutz versehen, Benutzer verwalten und Zugriffsrechte flexibel anpassen.</p>
         <p><strong>Repository:</strong> <a href="https://github.com/schubertnico/PowerAccess">https://github.com/schubertnico/PowerAccess.git</a></p>
 
-        <h2>Funktionen</h2>
+        <div class="toc">
+            <strong>Inhaltsverzeichnis</strong>
+            <ul>
+                <li><a href="#funktionen">Funktionen</a></li>
+                <li><a href="#voraussetzungen">Voraussetzungen</a></li>
+                <li><a href="#installation">Installation</a></li>
+                <li><a href="#nutzung">Nutzung</a></li>
+                <li><a href="#docker">Docker-Konfiguration</a></li>
+                <li><a href="#entwicklung">Entwicklung</a></li>
+                <li><a href="#technisch">Technische Details</a></li>
+                <li><a href="#migration">Migration auf PHP 8.4</a></li>
+                <li><a href="#lizenz">Lizenz</a></li>
+            </ul>
+        </div>
+
+        <hr>
+
+        <h2 id="funktionen">Funktionen</h2>
+
+        <h3>Benutzerverwaltung</h3>
         <ul>
-            <li>Benutzer anlegen und löschen</li>
-            <li>Verzeichnisschutz erstellen, bearbeiten und löschen</li>
-            <li>Webbasierte Oberfläche</li>
-            <li>PHP 8.4 kompatibel</li>
+            <li><strong>Benutzer anlegen:</strong> Erstelle neue Benutzer mit Benutzername und Passwort. Die Passwörter werden sicher mit <code>password_hash()</code> (bcrypt) verschlüsselt und in einer <code>.htpasswd</code>-Datei gespeichert.</li>
+            <li><strong>Benutzer löschen:</strong> Entferne nicht mehr benötigte Benutzer aus dem System. Die Änderungen werden sofort wirksam.</li>
+            <li><strong>Passwort-Validierung:</strong> Bei der Erstellung eines neuen Benutzers muss das Passwort zur Bestätigung zweimal eingegeben werden.</li>
+            <li><strong>Benutzername-Validierung:</strong> Benutzernamen dürfen nur Buchstaben (a-z, A-Z), Zahlen (0-9), Unterstriche (_) und Bindestriche (-) enthalten.</li>
+            <li><strong>Duplikat-Prüfung:</strong> Das System verhindert das Anlegen von Benutzern mit bereits existierenden Benutzernamen.</li>
         </ul>
 
-        <h2>Voraussetzungen</h2>
+        <h3>Verzeichnisschutz</h3>
         <ul>
-            <li>PHP 8.4 oder höher</li>
-            <li>Apache Webserver mit mod_rewrite</li>
-            <li>Docker (optional, für lokale Entwicklung)</li>
+            <li><strong>Verzeichnisnavigation:</strong> Durchsuche die Verzeichnisstruktur deines Webservers über eine intuitive Oberfläche. Navigiere durch Ordner, um das gewünschte Verzeichnis zu finden.</li>
+            <li><strong>Schutz erstellen:</strong> Wähle ein Verzeichnis aus und bestimme, welche Benutzer Zugriff erhalten sollen. PowerAccess erstellt automatisch eine <code>.htaccess</code>-Datei mit den entsprechenden Einstellungen.</li>
+            <li><strong>Schutz bearbeiten:</strong> Ändere nachträglich die Zugriffsrechte für ein geschütztes Verzeichnis. Füge Benutzer hinzu oder entferne sie.</li>
+            <li><strong>Schutz löschen:</strong> Entferne den Passwortschutz von einem Verzeichnis, indem die <code>.htaccess</code>-Datei gelöscht wird.</li>
+            <li><strong>Benutzerdefinierter Titel:</strong> Lege einen eigenen Titel für den Login-Dialog fest, der dem Besucher angezeigt wird (z.B. "Geschützter Bereich" oder "Admin-Login").</li>
+            <li><strong>Mehrfachauswahl:</strong> Erlaube mehreren Benutzern gleichzeitig den Zugriff auf ein Verzeichnis.</li>
         </ul>
 
-        <h2>Installation</h2>
+        <h3>Sicherheit</h3>
+        <ul>
+            <li><strong>XSS-Schutz:</strong> Alle Benutzereingaben werden vor der Ausgabe escaped, um Cross-Site-Scripting-Angriffe zu verhindern.</li>
+            <li><strong>CSRF-Schutz:</strong> Jedes Formular enthält ein CSRF-Token, das bei der Verarbeitung validiert wird. Dies verhindert Cross-Site-Request-Forgery-Angriffe.</li>
+            <li><strong>Path Traversal-Schutz:</strong> Pfade werden mit <code>realpath()</code> validiert, um zu verhindern, dass Angreifer auf Verzeichnisse außerhalb des erlaubten Bereichs zugreifen.</li>
+            <li><strong>Sichere Passwort-Speicherung:</strong> Passwörter werden mit dem modernen <code>password_hash()</code>-Algorithmus (bcrypt) verschlüsselt, nicht mit dem veralteten <code>crypt()</code>.</li>
+            <li><strong>Datei-Locking:</strong> Dateizugriffe verwenden <code>LOCK_EX</code>, um Race Conditions bei gleichzeitigen Zugriffen zu vermeiden.</li>
+        </ul>
 
-        <h3>Option 1: Direkte Installation</h3>
+        <h3>Benutzeroberfläche</h3>
+        <ul>
+            <li><strong>Responsive Design:</strong> Die Oberfläche passt sich verschiedenen Bildschirmgrößen an.</li>
+            <li><strong>Übersichtliche Navigation:</strong> Schneller Wechsel zwischen Benutzerverwaltung, Verzeichnisschutz und FAQ.</li>
+            <li><strong>Statusmeldungen:</strong> Erfolgs- und Fehlermeldungen informieren über den Status jeder Aktion.</li>
+            <li><strong>Bestätigungsdialoge:</strong> Kritische Aktionen wie das Löschen von Schutzeinstellungen erfordern eine Bestätigung.</li>
+            <li><strong>Modernes Design:</strong> Dunkles Farbschema mit klarer Struktur und guter Lesbarkeit.</li>
+        </ul>
+
+        <hr>
+
+        <h2 id="voraussetzungen">Voraussetzungen</h2>
+        <ul>
+            <li><strong>PHP 8.4</strong> oder höher</li>
+            <li><strong>Apache Webserver</strong> mit aktiviertem <code>mod_rewrite</code> und <code>mod_auth_basic</code></li>
+            <li><strong>Schreibrechte</strong> für das Verzeichnis, in dem PowerAccess liegt (für <code>.htpasswd</code>)</li>
+            <li><strong>Schreibrechte</strong> für Verzeichnisse, die geschützt werden sollen (für <code>.htaccess</code>)</li>
+            <li><strong>Docker</strong> (optional, für lokale Entwicklung)</li>
+        </ul>
+
+        <hr>
+
+        <h2 id="installation">Installation</h2>
+
+        <h3>Option 1: Direkte Installation auf dem Webserver</h3>
         <ol>
-            <li>Repository klonen:
+            <li>Repository klonen oder ZIP herunterladen:
                 <pre><code>git clone https://github.com/schubertnico/PowerAccess.git</code></pre>
             </li>
-            <li><code>paccess.php</code> in ein Verzeichnis direkt unter dem Webroot kopieren.</li>
-            <li>Im Browser aufrufen: <code>http://deine-domain.de/verzeichnis/paccess.php</code></li>
+            <li>Das Verzeichnis <code>PowerAccess</code> (oder nur die <code>paccess.php</code>) auf deinen Webserver hochladen.</li>
+            <li>Stelle sicher, dass das Verzeichnis Schreibrechte hat:
+                <pre><code>chmod 755 /pfad/zu/PowerAccess</code></pre>
+            </li>
+            <li>Im Browser aufrufen: <code>http://deine-domain.de/PowerAccess/paccess.php</code></li>
+            <li><strong>Wichtig:</strong> Schütze das PowerAccess-Verzeichnis selbst mit einem Passwort, um unbefugten Zugriff zu verhindern!</li>
         </ol>
 
-        <h3>Option 2: Docker</h3>
+        <h3>Option 2: Docker (empfohlen für Entwicklung)</h3>
         <ol>
             <li>Repository klonen:
                 <pre><code>git clone https://github.com/schubertnico/PowerAccess.git
@@ -160,66 +245,148 @@ docker compose build
 docker compose up -d</code></pre>
             </li>
             <li>Im Browser aufrufen: <code>http://localhost:8084/paccess.php</code></li>
+            <li>Container stoppen:
+                <pre><code>docker compose down</code></pre>
+            </li>
         </ol>
 
-        <h2>Nutzung</h2>
+        <hr>
+
+        <h2 id="nutzung">Nutzung</h2>
+
+        <h3>Schritt 1: Benutzer anlegen</h3>
         <ol>
-            <li><strong>User anlegen:</strong> Zuerst unter "User" Benutzer mit Passwort anlegen.</li>
-            <li><strong>Verzeichnis schützen:</strong> Unter "Verzeichnisse" zum gewünschten Ordner navigieren und Benutzer auswählen.</li>
-            <li><strong>Schutz entfernen:</strong> Im geschützten Verzeichnis auf "Verzeichnisschutz löschen" klicken.</li>
+            <li>Öffne PowerAccess im Browser</li>
+            <li>Klicke auf <strong>"User"</strong> in der Navigation</li>
+            <li>Gib einen Benutzernamen ein (nur Buchstaben, Zahlen, _ und -)</li>
+            <li>Gib ein Passwort ein und bestätige es</li>
+            <li>Klicke auf <strong>"User hinzufügen"</strong></li>
         </ol>
+
+        <h3>Schritt 2: Verzeichnis schützen</h3>
+        <ol>
+            <li>Klicke auf <strong>"Verzeichnisse"</strong> in der Navigation</li>
+            <li>Navigiere zum gewünschten Verzeichnis (klicke auf Ordnernamen)</li>
+            <li>Wähle die Benutzer aus, die Zugriff haben sollen</li>
+            <li>Optional: Passe den Titel des Login-Dialogs an</li>
+            <li>Klicke auf <strong>"Verzeichnisschutz erstellen"</strong></li>
+        </ol>
+
+        <h3>Schritt 3: Schutz verwalten</h3>
+        <ul>
+            <li><strong>Bearbeiten:</strong> Navigiere zum geschützten Verzeichnis und ändere die Benutzerauswahl</li>
+            <li><strong>Löschen:</strong> Klicke auf "Verzeichnisschutz löschen" und bestätige</li>
+        </ul>
 
         <div class="highlight">
-            <strong>Tipp:</strong> Es empfiehlt sich, zuerst das PowerAccess-Verzeichnis selbst zu schützen.
+            <strong>Tipps:</strong>
+            <ul>
+                <li>Schütze das PowerAccess-Verzeichnis selbst als erstes!</li>
+                <li>Ein Verzeichnisschutz gilt auch für alle Unterverzeichnisse</li>
+                <li>Zum Ändern eines Passworts: Benutzer löschen und neu anlegen</li>
+            </ul>
         </div>
 
-        <h2>Docker-Konfiguration</h2>
+        <hr>
+
+        <h2 id="docker">Docker-Konfiguration</h2>
+
         <table>
             <tr><th>Einstellung</th><th>Wert</th></tr>
-            <tr><td>Port</td><td>8084</td></tr>
+            <tr><td>Container-Name</td><td><code>poweraccess-php84</code></td></tr>
+            <tr><td>Port</td><td><code>8084</code></td></tr>
             <tr><td>PHP-Version</td><td>8.4</td></tr>
-            <tr><td>Error-Log</td><td>./logs/php-error.log</td></tr>
+            <tr><td>Webserver</td><td>Apache 2.4</td></tr>
+            <tr><td>Error-Log</td><td><code>./logs/php-error.log</code></td></tr>
         </table>
 
         <h3>Docker-Befehle</h3>
-        <pre><code># Container bauen
-cd .docker && docker compose build
+        <pre><code># In das Docker-Verzeichnis wechseln
+cd .docker
 
-# Container starten
+# Container bauen
+docker compose build
+
+# Container starten (im Hintergrund)
 docker compose up -d
 
 # Status prüfen
 docker compose ps
 
-# Logs anzeigen
+# Logs anzeigen (live)
 docker compose logs -f
 
 # Container stoppen
-docker compose down</code></pre>
+docker compose down
+
+# Container neu starten
+docker compose restart</code></pre>
 
         <h3>Prüfen ob es läuft</h3>
         <ol>
-            <li>Container-Status: <code>docker compose ps</code> (sollte "healthy" zeigen)</li>
-            <li>Logs prüfen: <code>docker compose logs</code> (keine PHP-Fehler)</li>
-            <li>Browser: <code>http://localhost:8084/paccess.php</code></li>
+            <li><strong>Container-Status:</strong> <code>docker compose ps</code> - Status sollte "Up" und "healthy" zeigen</li>
+            <li><strong>Logs prüfen:</strong> <code>docker compose logs</code> - Keine PHP-Fehler sichtbar</li>
+            <li><strong>Browser-Test:</strong> <code>http://localhost:8084/paccess.php</code> - PowerAccess-Startseite wird angezeigt</li>
         </ol>
 
-        <h2>Entwicklung</h2>
+        <hr>
 
-        <h3>Composer installieren</h3>
+        <h2 id="entwicklung">Entwicklung</h2>
+
+        <h3>Composer-Abhängigkeiten installieren</h3>
         <pre><code>composer install</code></pre>
 
-        <h3>PHPStan ausführen</h3>
+        <h3>PHPStan ausführen (Statische Code-Analyse)</h3>
         <pre><code>composer run phpstan</code></pre>
+        <p>PHPStan analysiert den Code auf potenzielle Fehler und Typ-Probleme. Das Projekt ist auf Level 6 konfiguriert.</p>
 
-        <h3>Rector ausführen (Code-Migration)</h3>
-        <pre><code># Dry-Run (nur anzeigen)
+        <h3>Rector ausführen (Automatische Code-Migration)</h3>
+        <pre><code># Dry-Run: Zeigt Änderungen an, ohne sie anzuwenden
 composer run rector-dry
 
 # Änderungen anwenden
 composer run rector</code></pre>
+        <p>Rector modernisiert den Code automatisch für PHP 8.4.</p>
 
-        <h2>Änderungen / Migration auf PHP 8.4</h2>
+        <hr>
+
+        <h2 id="technisch">Technische Details</h2>
+
+        <h3>Dateistruktur</h3>
+        <pre><code>PowerAccess/
+├── .docker/
+│   ├── Dockerfile          # PHP 8.4 Apache Container
+│   └── docker-compose.yml  # Docker Compose Konfiguration
+├── logs/
+│   └── .gitkeep            # PHP Error Logs (im Container)
+├── paccess.php             # Hauptanwendung
+├── composer.json           # PHP-Abhängigkeiten
+├── phpstan.neon            # PHPStan-Konfiguration
+├── rector.php              # Rector-Konfiguration
+├── LICENSE                 # MIT-Lizenz
+├── README.md               # Markdown-Dokumentation
+└── readme.html             # Diese HTML-Dokumentation</code></pre>
+
+        <h3>Generierte Dateien</h3>
+        <p>Diese Dateien werden von PowerAccess zur Laufzeit erstellt:</p>
+        <ul>
+            <li><code>.htpasswd</code> - Enthält die verschlüsselten Benutzer-Passwörter</li>
+            <li><code>.htaccess</code> - Wird in geschützten Verzeichnissen erstellt</li>
+        </ul>
+
+        <h3>Sicherheitsfunktionen im Code</h3>
+        <table>
+            <tr><th>Funktion</th><th>Beschreibung</th></tr>
+            <tr><td><code>e()</code></td><td>Escaped HTML-Ausgaben (XSS-Schutz)</td></tr>
+            <tr><td><code>validateCsrfToken()</code></td><td>Validiert CSRF-Tokens</td></tr>
+            <tr><td><code>validatePath()</code></td><td>Prüft Pfade auf Path Traversal</td></tr>
+            <tr><td><code>getPasswordFilePath()</code></td><td>Gibt den Pfad zur .htpasswd zurück</td></tr>
+            <tr><td><code>getRelativePath()</code></td><td>Berechnet relative Pfade für die Anzeige</td></tr>
+        </table>
+
+        <hr>
+
+        <h2 id="migration">Änderungen / Migration auf PHP 8.4</h2>
         <p>Diese Version wurde vollständig auf PHP 8.4 migriert. Folgende Änderungen wurden vorgenommen:</p>
 
         <h3>Sicherheitsfixes</h3>
@@ -229,45 +396,42 @@ composer run rector</code></pre>
             <li><strong>CSRF-Protection:</strong> Alle Formulare enthalten ein CSRF-Token</li>
             <li><strong>Sichere Passwörter:</strong> <code>password_hash()</code> statt unsicherem <code>crypt()</code></li>
             <li><strong>Input-Validierung:</strong> Benutzernamen werden auf erlaubte Zeichen geprüft</li>
-            <li><strong>Sichere Dateizugriffe:</strong> <code>file_put_contents()</code> mit <code>LOCK_EX</code> statt <code>fopen()/fputs()</code></li>
+            <li><strong>Sichere Dateizugriffe:</strong> <code>file_put_contents()</code> mit <code>LOCK_EX</code></li>
         </ul>
 
         <h3>PHP 8.4 Kompatibilität</h3>
         <ul>
             <li><code>declare(strict_types=1)</code> aktiviert</li>
-            <li><code>split()</code> durch <code>explode()</code> ersetzt (entfernt seit PHP 7.0)</li>
+            <li><code>split()</code> durch <code>explode()</code> ersetzt</li>
             <li><code>ereg()</code> und <code>ereg_replace()</code> durch <code>preg_match()</code> und <code>preg_replace()</code> ersetzt</li>
+            <li><code>strpos() === 0</code> durch <code>str_starts_with()</code> ersetzt</li>
             <li>Kurze PHP-Tags <code>&lt;?</code> durch <code>&lt;?php</code> ersetzt</li>
-            <li>Alle Array-Keys sind jetzt quotiert (<code>$_GET['key']</code> statt <code>$_GET[key]</code>)</li>
+            <li>Alle Array-Keys sind jetzt quotiert</li>
             <li>Null-Coalescing-Operator <code>??</code> für Default-Werte</li>
             <li>Moderne HTML5-Struktur</li>
         </ul>
 
-        <h3>Neue Funktionen</h3>
-        <ul>
-            <li><code>e()</code> - Helper-Funktion für sicheres Output-Escaping</li>
-            <li><code>validateCsrfToken()</code> - CSRF-Token-Validierung</li>
-            <li><code>validatePath()</code> - Sichere Pfadvalidierung</li>
-            <li><code>getPasswordFilePath()</code> - Zentrale Passwortdatei-Pfadermittlung</li>
-            <li><code>getRelativePath()</code> - Relative Pfadanzeige</li>
-        </ul>
-
-        <h3>Sonstige Verbesserungen</h3>
+        <h3>Verbesserungen</h3>
         <ul>
             <li>Modernes CSS statt veralteter HTML-Attribute</li>
-            <li>Bessere Fehlermeldungen</li>
-            <li>Bestätigung beim Löschen</li>
+            <li>Bessere Fehlermeldungen mit farblicher Hervorhebung</li>
+            <li>Bestätigungsdialog beim Löschen</li>
             <li>Responsive Design-Grundlagen</li>
-            <li>Docker-Unterstützung</li>
+            <li>Docker-Unterstützung für einfache Entwicklung</li>
+            <li>PHPStan und Rector für Code-Qualität</li>
         </ul>
 
-        <h2>Lizenz</h2>
+        <hr>
+
+        <h2 id="lizenz">Lizenz</h2>
         <p>MIT License</p>
         <p>
             Copyright (c) 2001-2005 PowerScripts (Stefan 'BFG' Kraemer)<br>
             Copyright (c) 2007-2026 PowerScripts (Nico Schubert)
         </p>
-        <p>Siehe <a href="LICENSE">LICENSE</a> für Details.</p>
+        <p>Siehe <a href="LICENSE">LICENSE</a> für den vollständigen Lizenztext.</p>
+
+        <hr>
 
         <h2>Links</h2>
         <ul>
