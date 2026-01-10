@@ -1,0 +1,13 @@
+parameters:
+    level: 6
+    paths:
+        - paccess.php
+
+    # PHP 8.4 Features
+    phpVersion: 80400
+
+    # Behandle Warnungen als Fehler
+    treatPhpDocTypesAsCertain: false
+
+    # Ignoriere bekannte Probleme (nach initialer Migration anpassen)
+    ignoreErrors: []

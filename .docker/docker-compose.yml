@@ -1,0 +1,25 @@
+name: poweraccess
+
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: .docker/Dockerfile
+    container_name: poweraccess-php84
+    volumes:
+      # Projektdateien mounten
+      - ..:/var/www/html:rw
+      # Logs-Verzeichnis explizit mounten
+      - ../logs:/var/www/html/logs:rw
+    ports:
+      # Port 8084 passend zu PHP 8.4
+      - "8084:80"
+    environment:
+      - PHP_INI_SCAN_DIR=/usr/local/etc/php/conf.d
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/paccess.php"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s

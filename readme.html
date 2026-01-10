@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PowerAccess - Dokumentation</title>
+<meta name="author" content="PowerScripts">
+<style>
+body {
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    color: #FFFFFF;
+    background: #000000;
+    margin: 0;
+    padding: 20px;
+    line-height: 1.6;
+}
+
+.container {
+    max-width: 800px;
+    margin: 0 auto;
+}
+
+.header {
+    background: #000060;
+    padding: 20px;
+    text-align: center;
+    font-size: 1.8em;
+    margin-bottom: 20px;
+}
+
+.content {
+    background: #000040;
+    padding: 30px;
+}
+
+h1, h2, h3 {
+    color: #00ACFF;
+    margin-top: 30px;
+}
+
+h1 { font-size: 1.8em; margin-top: 0; }
+h2 { font-size: 1.4em; border-bottom: 1px solid #000080; padding-bottom: 5px; }
+h3 { font-size: 1.2em; }
+
+a {
+    color: #00ACFF;
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+code {
+    background: #001020;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-family: 'Courier New', monospace;
+}
+
+pre {
+    background: #001020;
+    padding: 15px;
+    border-radius: 5px;
+    overflow-x: auto;
+    border: 1px solid #000080;
+}
+
+pre code {
+    background: none;
+    padding: 0;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 15px 0;
+}
+
+th, td {
+    border: 1px solid #000080;
+    padding: 10px;
+    text-align: left;
+}
+
+th {
+    background: #000060;
+}
+
+ul, ol {
+    padding-left: 25px;
+}
+
+li {
+    margin: 8px 0;
+}
+
+.footer {
+    background: #000060;
+    padding: 15px;
+    text-align: center;
+    margin-top: 20px;
+    font-size: 0.9em;
+}
+
+.highlight {
+    background: #002040;
+    padding: 15px;
+    border-left: 3px solid #00ACFF;
+    margin: 15px 0;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">PowerAccess</div>
+
+    <div class="content">
+        <p><strong>htaccess-Verwaltungstool für Apache-Webserver</strong></p>
+        <p>PowerAccess ist ein PHP-basiertes Tool zur einfachen Verwaltung von htaccess-Verzeichnisschutz über eine Weboberfläche.</p>
+        <p><strong>Repository:</strong> <a href="https://github.com/schubertnico/PowerAccess">https://github.com/schubertnico/PowerAccess.git</a></p>
+
+        <h2>Funktionen</h2>
+        <ul>
+            <li>Benutzer anlegen und löschen</li>
+            <li>Verzeichnisschutz erstellen, bearbeiten und löschen</li>
+            <li>Webbasierte Oberfläche</li>
+            <li>PHP 8.4 kompatibel</li>
+        </ul>
+
+        <h2>Voraussetzungen</h2>
+        <ul>
+            <li>PHP 8.4 oder höher</li>
+            <li>Apache Webserver mit mod_rewrite</li>
+            <li>Docker (optional, für lokale Entwicklung)</li>
+        </ul>
+
+        <h2>Installation</h2>
+
+        <h3>Option 1: Direkte Installation</h3>
+        <ol>
+            <li>Repository klonen:
+                <pre><code>git clone https://github.com/schubertnico/PowerAccess.git</code></pre>
+            </li>
+            <li><code>paccess.php</code> in ein Verzeichnis direkt unter dem Webroot kopieren.</li>
+            <li>Im Browser aufrufen: <code>http://deine-domain.de/verzeichnis/paccess.php</code></li>
+        </ol>
+
+        <h3>Option 2: Docker</h3>
+        <ol>
+            <li>Repository klonen:
+                <pre><code>git clone https://github.com/schubertnico/PowerAccess.git
+cd PowerAccess</code></pre>
+            </li>
+            <li>Container bauen und starten:
+                <pre><code>cd .docker
+docker compose build
+docker compose up -d</code></pre>
+            </li>
+            <li>Im Browser aufrufen: <code>http://localhost:8084/paccess.php</code></li>
+        </ol>
+
+        <h2>Nutzung</h2>
+        <ol>
+            <li><strong>User anlegen:</strong> Zuerst unter "User" Benutzer mit Passwort anlegen.</li>
+            <li><strong>Verzeichnis schützen:</strong> Unter "Verzeichnisse" zum gewünschten Ordner navigieren und Benutzer auswählen.</li>
+            <li><strong>Schutz entfernen:</strong> Im geschützten Verzeichnis auf "Verzeichnisschutz löschen" klicken.</li>
+        </ol>
+
+        <div class="highlight">
+            <strong>Tipp:</strong> Es empfiehlt sich, zuerst das PowerAccess-Verzeichnis selbst zu schützen.
+        </div>
+
+        <h2>Docker-Konfiguration</h2>
+        <table>
+            <tr><th>Einstellung</th><th>Wert</th></tr>
+            <tr><td>Port</td><td>8084</td></tr>
+            <tr><td>PHP-Version</td><td>8.4</td></tr>
+            <tr><td>Error-Log</td><td>./logs/php-error.log</td></tr>
+        </table>
+
+        <h3>Docker-Befehle</h3>
+        <pre><code># Container bauen
+cd .docker && docker compose build
+
+# Container starten
+docker compose up -d
+
+# Status prüfen
+docker compose ps
+
+# Logs anzeigen
+docker compose logs -f
+
+# Container stoppen
+docker compose down</code></pre>
+
+        <h3>Prüfen ob es läuft</h3>
+        <ol>
+            <li>Container-Status: <code>docker compose ps</code> (sollte "healthy" zeigen)</li>
+            <li>Logs prüfen: <code>docker compose logs</code> (keine PHP-Fehler)</li>
+            <li>Browser: <code>http://localhost:8084/paccess.php</code></li>
+        </ol>
+
+        <h2>Entwicklung</h2>
+
+        <h3>Composer installieren</h3>
+        <pre><code>composer install</code></pre>
+
+        <h3>PHPStan ausführen</h3>
+        <pre><code>composer run phpstan</code></pre>
+
+        <h3>Rector ausführen (Code-Migration)</h3>
+        <pre><code># Dry-Run (nur anzeigen)
+composer run rector-dry
+
+# Änderungen anwenden
+composer run rector</code></pre>
+
+        <h2>Änderungen / Migration auf PHP 8.4</h2>
+        <p>Diese Version wurde vollständig auf PHP 8.4 migriert. Folgende Änderungen wurden vorgenommen:</p>
+
+        <h3>Sicherheitsfixes</h3>
+        <ul>
+            <li><strong>XSS-Schutz:</strong> Alle Ausgaben werden mit <code>htmlspecialchars()</code> escaped</li>
+            <li><strong>Path Traversal-Schutz:</strong> Pfade werden mit <code>realpath()</code> validiert</li>
+            <li><strong>CSRF-Protection:</strong> Alle Formulare enthalten ein CSRF-Token</li>
+            <li><strong>Sichere Passwörter:</strong> <code>password_hash()</code> statt unsicherem <code>crypt()</code></li>
+            <li><strong>Input-Validierung:</strong> Benutzernamen werden auf erlaubte Zeichen geprüft</li>
+            <li><strong>Sichere Dateizugriffe:</strong> <code>file_put_contents()</code> mit <code>LOCK_EX</code> statt <code>fopen()/fputs()</code></li>
+        </ul>
+
+        <h3>PHP 8.4 Kompatibilität</h3>
+        <ul>
+            <li><code>declare(strict_types=1)</code> aktiviert</li>
+            <li><code>split()</code> durch <code>explode()</code> ersetzt (entfernt seit PHP 7.0)</li>
+            <li><code>ereg()</code> und <code>ereg_replace()</code> durch <code>preg_match()</code> und <code>preg_replace()</code> ersetzt</li>
+            <li>Kurze PHP-Tags <code>&lt;?</code> durch <code>&lt;?php</code> ersetzt</li>
+            <li>Alle Array-Keys sind jetzt quotiert (<code>$_GET['key']</code> statt <code>$_GET[key]</code>)</li>
+            <li>Null-Coalescing-Operator <code>??</code> für Default-Werte</li>
+            <li>Moderne HTML5-Struktur</li>
+        </ul>
+
+        <h3>Neue Funktionen</h3>
+        <ul>
+            <li><code>e()</code> - Helper-Funktion für sicheres Output-Escaping</li>
+            <li><code>validateCsrfToken()</code> - CSRF-Token-Validierung</li>
+            <li><code>validatePath()</code> - Sichere Pfadvalidierung</li>
+            <li><code>getPasswordFilePath()</code> - Zentrale Passwortdatei-Pfadermittlung</li>
+            <li><code>getRelativePath()</code> - Relative Pfadanzeige</li>
+        </ul>
+
+        <h3>Sonstige Verbesserungen</h3>
+        <ul>
+            <li>Modernes CSS statt veralteter HTML-Attribute</li>
+            <li>Bessere Fehlermeldungen</li>
+            <li>Bestätigung beim Löschen</li>
+            <li>Responsive Design-Grundlagen</li>
+            <li>Docker-Unterstützung</li>
+        </ul>
+
+        <h2>Lizenz</h2>
+        <p>MIT License</p>
+        <p>
+            Copyright (c) 2001-2005 PowerScripts (Stefan 'BFG' Kraemer)<br>
+            Copyright (c) 2007-2026 PowerScripts (Nico Schubert)
+        </p>
+        <p>Siehe <a href="LICENSE">LICENSE</a> für Details.</p>
+
+        <h2>Links</h2>
+        <ul>
+            <li><a href="https://www.powerscripts.org">PowerScripts Homepage</a></li>
+            <li><a href="https://github.com/schubertnico/PowerAccess">GitHub Repository</a></li>
+        </ul>
+    </div>
+
+    <div class="footer">
+        PowerAccess &copy; 2001-2026 <a href="https://www.powerscripts.org">PowerScripts</a> |
+        <a href="https://github.com/schubertnico/PowerAccess">GitHub</a>
+    </div>
+</div>
+
+</body>
+</html>
