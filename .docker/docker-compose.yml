@@ -16,6 +16,9 @@ services:
       - "8084:80"
     environment:
       - PHP_INI_SCAN_DIR=/usr/local/etc/php/conf.d
+      # Basisverzeichnis für den Verzeichnisschutz: das Repository selbst
+      # (ohne die Angabe wäre es /var/www, außerhalb des Webverzeichnisses)
+      - PA_BASE_DIR=/var/www/html
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost/paccess.php"]

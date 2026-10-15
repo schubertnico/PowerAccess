@@ -64,7 +64,7 @@ PowerAccess ist ein PHP-basiertes Tool zur einfachen Verwaltung von htaccess-Ver
    git clone https://github.com/schubertnico/PowerAccess.git
    ```
 
-2. Das Verzeichnis `PowerAccess` (oder nur die `paccess.php`) auf deinen Webserver hochladen.
+2. Das Verzeichnis `PowerAccess` (oder nur die `paccess.php`) als eigenen Ordner direkt in dein Webverzeichnis hochladen, z. B. nach `htdocs/PowerAccess/`. PowerAccess verwaltet alle Verzeichnisse ab dem Ordner darüber, bei dieser Ablage also die ganze Website samt dem PowerAccess-Ordner selbst. Ein anderes Basisverzeichnis lässt sich über die Umgebungsvariable `PA_BASE_DIR` festlegen.
 
 3. Stelle sicher, dass das Verzeichnis Schreibrechte hat:
    ```bash
@@ -139,6 +139,7 @@ PowerAccess ist ein PHP-basiertes Tool zur einfachen Verwaltung von htaccess-Ver
 | PHP-Version | `8.4` |
 | Webserver | Apache 2.4 |
 | Error-Log | `./logs/php-error.log` |
+| Basisverzeichnis | `PA_BASE_DIR=/var/www/html` (das Repository, darin z. B. `testdir/`) |
 
 ### Docker-Befehle
 
@@ -231,7 +232,7 @@ PowerAccess/
 Diese Dateien werden von PowerAccess zur Laufzeit erstellt:
 
 - `.htpasswd` - Enthält die verschlüsselten Benutzer-Passwörter
-- `.htaccess` - Wird in geschützten Verzeichnissen erstellt
+- `.htaccess` - Wird in geschützten Verzeichnissen erstellt. PowerAccess schreibt dort nur einen eigenen Abschnitt zwischen `# BEGIN PowerAccess` und `# END PowerAccess`; vorhandene Regeln (etwa Rewrite-Regeln) bleiben erhalten. Dateien aus Version 2.0.0 und älter werden erkannt und beim nächsten Speichern umgestellt.
 
 ### Sicherheitsfunktionen im Code
 
@@ -239,9 +240,25 @@ Diese Dateien werden von PowerAccess zur Laufzeit erstellt:
 |----------|--------------|
 | `e()` | Escaped HTML-Ausgaben (XSS-Schutz) |
 | `validateCsrfToken()` | Validiert CSRF-Tokens |
-| `validatePath()` | Prüft Pfade auf Path Traversal |
+| `getBaseDir()` | Ermittelt das Basisverzeichnis (Ordner über PowerAccess oder `PA_BASE_DIR`) |
+| `validatePath()` | Prüft Pfade auf Path Traversal; nur das Basisverzeichnis und darunter |
 | `getPasswordFilePath()` | Gibt den Pfad zur .htpasswd zurück |
-| `getRelativePath()` | Berechnet relative Pfade für die Anzeige |
+| `getRelativePath()` | Pfad relativ zum Basisverzeichnis für Adressen und Anzeige |
+| `readProtection()`, `writeProtection()`, `removeProtection()` | Lesen, Schreiben und Entfernen nur des PowerAccess-Abschnitts einer .htaccess |
+
+---
+
+## Version 2.0.1
+
+Fehlerbehebung für die Verzeichnisverwaltung von 2.0.0.
+
+- **Unterordner wieder erreichbar:** Die Verweise auf Unterverzeichnisse lauteten `../ordner` und wurden von der eigenen Pfadprüfung abgelehnt; jeder Klick endete mit „Ungültiges Verzeichnis“.
+- **Schutz landet im richtigen Ordner:** Bei einem abgelehnten Pfad schrieb 2.0.0 die `.htaccess` stillschweigend in den PowerAccess-Ordner (und „Verzeichnisschutz löschen“ entfernte dort den Schutz). Jetzt wird bei einem ungültigen Pfad nichts geschrieben oder gelöscht.
+- **Basisverzeichnis wie in 1.x:** Verwaltet wird wieder der Ordner über PowerAccess, also bei der empfohlenen Ablage die ganze Website. Einstellbar über `PA_BASE_DIR`.
+- **Vorhandene .htaccess bleibt erhalten:** PowerAccess ändert und löscht nur noch seinen eigenen, markierten Abschnitt.
+- **Pfadprüfung verschärft:** Ein Nachbarordner wie `/var/www/html2` gilt nicht mehr als Teil von `/var/www/html`.
+- **Übersicht:** Unterordner alphabetisch, versteckte Ordner ausgeblendet, geschützte Ordner markiert.
+- **Robustere Formulare:** Nur vorhandene Benutzer werden übernommen, manipulierte Eingaben führen zu einer Meldung statt zu einem Fehler 500.
 
 ---
 

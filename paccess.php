@@ -29,13 +29,20 @@ declare(strict_types=1);
 /* SOFTWARE.                                                            */
 /************************************************************************/
 
-$version = "2.0.0";
+$version = "2.0.1";
+
+/**
+ * Markierungen des Abschnitts, den PowerAccess in einer .htaccess verwaltet.
+ * Alles außerhalb davon (etwa Rewrite-Regeln) bleibt unangetastet.
+ */
+const PA_BLOCK_START = '# BEGIN PowerAccess';
+const PA_BLOCK_END = '# END PowerAccess';
 
 // Session starten für CSRF-Schutz
 session_start();
 
 // CSRF-Token generieren wenn nicht vorhanden
-if (empty($_SESSION['csrf_token'])) {
+if (empty($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
@@ -53,27 +60,54 @@ function e(string $string): string
 function validateCsrfToken(): bool
 {
     $token = $_POST['csrf_token'] ?? '';
-    return hash_equals($_SESSION['csrf_token'], $token);
+    return is_string($token) && is_string($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
+}
+
+/**
+ * Basisverzeichnis: Von hier an abwärts lassen sich Verzeichnisse schützen.
+ *
+ * Vorgabe ist das Verzeichnis über PowerAccess. Bei der empfohlenen Ablage
+ * (z. B. htdocs/poweraccess/paccess.php) ist das das Webverzeichnis, und
+ * das PowerAccess-Verzeichnis selbst erscheint darin als Unterordner. Ein
+ * anderes Verzeichnis lässt sich über die Umgebungsvariable PA_BASE_DIR
+ * festlegen, so im Docker-Container.
+ */
+function getBaseDir(): ?string
+{
+    $configured = getenv('PA_BASE_DIR');
+    $base = is_string($configured) && $configured !== '' ? $configured : dirname(__DIR__);
+    $real = realpath($base);
+
+    return $real !== false && is_dir($real) ? $real : null;
+}
+
+/**
+ * Liegt $path im Basisverzeichnis oder ist es selbst?
+ */
+function isInsideBase(string $path, string $realBase): bool
+{
+    return $path === $realBase || str_starts_with($path, rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
 }
 
 /**
  * Sicheren Pfad validieren (Path Traversal Schutz)
+ *
+ * $requestedDir ist relativ zum Basisverzeichnis, z. B. "" oder
+ * "downloads/presse". Ergebnis ist der echte Pfad oder null, wenn er nicht
+ * existiert, kein Verzeichnis ist oder außerhalb der Basis liegt.
  */
-function validatePath(string $requestedDir, string $baseDir): ?string
+function validatePath(string $requestedDir, string $realBase): ?string
 {
-    if ($requestedDir === '' || $requestedDir === '0') {
-        return $baseDir;
+    if ($requestedDir === '') {
+        return $realBase;
     }
-
-    $fullPath = realpath($baseDir . DIRECTORY_SEPARATOR . $requestedDir);
-
-    if ($fullPath === false) {
+    if (str_contains($requestedDir, "\0")) {
         return null;
     }
 
-    // Prüfen ob Pfad innerhalb des Basisverzeichnisses liegt
-    $realBase = realpath($baseDir);
-    if ($realBase === false || !str_starts_with($fullPath, $realBase)) {
+    $fullPath = realpath($realBase . DIRECTORY_SEPARATOR . $requestedDir);
+
+    if ($fullPath === false || !is_dir($fullPath) || !isInsideBase($fullPath, $realBase)) {
         return null;
     }
 
@@ -89,21 +123,145 @@ function getPasswordFilePath(): string
 }
 
 /**
- * Relativen Pfad für Anzeige ermitteln
+ * Pfad relativ zum Basisverzeichnis, mit "/" getrennt: "" für die Basis,
+ * "downloads/presse" für einen Unterordner. So steht er auch in den Adressen.
  */
-function getRelativePath(string $fullPath, string $baseDir): string
+function getRelativePath(string $fullPath, string $realBase): string
 {
-    $realBase = realpath($baseDir);
-    if ($realBase === false) {
-        return $fullPath;
+    if ($fullPath === $realBase || !isInsideBase($fullPath, $realBase)) {
+        return '';
     }
-    return str_replace($realBase, '..', $fullPath);
+    $relative = substr($fullPath, strlen(rtrim($realBase, DIRECTORY_SEPARATOR)) + 1);
+
+    return str_replace(DIRECTORY_SEPARATOR, '/', $relative);
 }
 
-// Basisverzeichnis ermitteln
-// Für Docker: Aktuelles Verzeichnis verwenden (__DIR__)
-// Für klassische Installation: Ein Level höher (dirname(__DIR__))
-$baseDir = __DIR__;
+/**
+ * Pfad zur Anzeige: "/" für die Basis, "/downloads/presse" darunter.
+ */
+function getDisplayPath(string $fullPath, string $realBase): string
+{
+    return '/' . getRelativePath($fullPath, $realBase);
+}
+
+/**
+ * Benutzernamen aus der .htpasswd.
+ *
+ * @return list<string>
+ */
+function getUsers(): array
+{
+    $htpasswdFile = getPasswordFilePath();
+    if (!file_exists($htpasswdFile)) {
+        return [];
+    }
+    $users = [];
+    foreach (file($htpasswdFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $name = explode(':', $line, 2)[0];
+        if ($name !== '' && $name !== '0') {
+            $users[] = $name;
+        }
+    }
+
+    return $users;
+}
+
+/**
+ * Zerlegt den Inhalt einer .htaccess in den Abschnitt von PowerAccess und
+ * den Rest.
+ *
+ * Dateien aus PowerAccess bis 2.0.0 kennen noch keine Markierungen. Ihre
+ * vier Zeilen (AuthType, AuthName, AuthUserFile, require user) werden als
+ * Abschnitt erkannt, wenn AuthUserFile und require user vorkommen.
+ *
+ * @return array{block: ?string, rest: string}
+ */
+function splitHtaccess(string $content): array
+{
+    $content = str_replace("\r\n", "\n", $content);
+    $pattern = '/^' . preg_quote(PA_BLOCK_START, '/') . '\n.*?^' . preg_quote(PA_BLOCK_END, '/') . '\n?/ms';
+    if (preg_match($pattern, $content, $match) === 1) {
+        return ['block' => $match[0], 'rest' => str_replace($match[0], '', $content)];
+    }
+
+    $legacy = '/^[ \t]*(AuthType|AuthName|AuthUserFile|require[ \t]+user)\b.*\n?/mi';
+    if (preg_match('/^[ \t]*AuthUserFile\b/mi', $content) === 1 && preg_match('/^[ \t]*require[ \t]+user\b/mi', $content) === 1) {
+        preg_match_all($legacy, $content, $lines);
+        return ['block' => implode('', $lines[0]), 'rest' => (string) preg_replace($legacy, '', $content)];
+    }
+
+    return ['block' => null, 'rest' => $content];
+}
+
+/**
+ * Der Schutz eines Verzeichnisses: Titel und Benutzer, oder null, wenn
+ * PowerAccess dort keinen Schutz eingerichtet hat.
+ *
+ * @return array{title: string, users: list<string>, other: bool}|null
+ */
+function readProtection(string $htaccessPath): ?array
+{
+    if (!is_file($htaccessPath)) {
+        return null;
+    }
+    $parts = splitHtaccess((string) file_get_contents($htaccessPath));
+    if ($parts['block'] === null) {
+        return null;
+    }
+    $title = '';
+    $users = [];
+    if (preg_match('/^[ \t]*AuthName[ \t]+"([^"]*)"/mi', $parts['block'], $match) === 1) {
+        $title = $match[1];
+    }
+    if (preg_match('/^[ \t]*require[ \t]+user[ \t]+(.+)$/mi', $parts['block'], $match) === 1) {
+        $users = array_values(array_filter(preg_split('/\s+/', trim($match[1])) ?: [], static fn (string $u): bool => $u !== ''));
+    }
+
+    return ['title' => $title, 'users' => $users, 'other' => trim($parts['rest']) !== ''];
+}
+
+/**
+ * Schreibt den Abschnitt von PowerAccess in die .htaccess und lässt den Rest
+ * der Datei stehen.
+ *
+ * @param list<string> $users
+ */
+function writeProtection(string $htaccessPath, string $title, array $users): bool
+{
+    $existing = is_file($htaccessPath) ? (string) file_get_contents($htaccessPath) : '';
+    $rest = rtrim(splitHtaccess($existing)['rest']);
+
+    $block = PA_BLOCK_START . "\n"
+        . "AuthType Basic\n"
+        . 'AuthName "' . $title . "\"\n"
+        . 'AuthUserFile "' . getPasswordFilePath() . "\"\n"
+        . 'require user ' . implode(' ', $users) . "\n"
+        . PA_BLOCK_END . "\n";
+
+    // Der Schutz steht vorn, eigene Regeln folgen wie bisher.
+    $content = $block . ($rest !== '' ? "\n" . $rest . "\n" : '');
+
+    return file_put_contents($htaccessPath, $content, LOCK_EX) !== false;
+}
+
+/**
+ * Entfernt nur den Abschnitt von PowerAccess. Bleibt nichts übrig, wird die
+ * Datei gelöscht.
+ */
+function removeProtection(string $htaccessPath): bool
+{
+    if (!is_file($htaccessPath)) {
+        return true;
+    }
+    $rest = trim(splitHtaccess((string) file_get_contents($htaccessPath))['rest']);
+    if ($rest === '') {
+        return unlink($htaccessPath);
+    }
+
+    return file_put_contents($htaccessPath, $rest . "\n", LOCK_EX) !== false;
+}
+
+$baseDir = getBaseDir();
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -190,6 +348,11 @@ input[type="submit"]:hover, button:hover {
     margin: 10px 0;
 }
 
+.protected {
+    color: #66FF66;
+    font-size: 0.85em;
+}
+
 .success {
     color: #66FF66;
     padding: 10px;
@@ -238,9 +401,9 @@ switch ($page) {
                 $message = 'Sicherheitsfehler: Ungültiges Token. Bitte Seite neu laden.';
                 $messageType = 'error';
             } else {
-                $newUser = trim($_POST['user'] ?? '');
-                $password1 = $_POST['password1'] ?? '';
-                $password2 = $_POST['password2'] ?? '';
+                $newUser = is_string($_POST['user'] ?? null) ? trim($_POST['user']) : '';
+                $password1 = is_string($_POST['password1'] ?? null) ? $_POST['password1'] : '';
+                $password2 = is_string($_POST['password2'] ?? null) ? $_POST['password2'] : '';
 
                 if ($newUser === '' || $newUser === '0' || empty($password1) || empty($password2)) {
                     $message = 'Bitte alle Felder ausfüllen.';
@@ -290,7 +453,7 @@ switch ($page) {
                 $message = 'Sicherheitsfehler: Ungültiges Token. Bitte Seite neu laden.';
                 $messageType = 'error';
             } else {
-                $delUser = $_POST['deluser'] ?? '';
+                $delUser = is_string($_POST['deluser'] ?? null) ? $_POST['deluser'] : '';
                 $htpasswdFile = getPasswordFilePath();
 
                 if (empty($delUser)) {
@@ -399,73 +562,78 @@ switch ($page) {
         $message = '';
         $messageType = '';
 
-        $requestedDir = $_GET['dir'] ?? '';
-        $dir = validatePath($requestedDir, $baseDir);
+        if ($baseDir === null) {
+            echo '<div class="error">' . e('Das Basisverzeichnis lässt sich nicht lesen. Bitte PA_BASE_DIR bzw. die Ablage von PowerAccess prüfen.') . '</div>';
+            break;
+        }
 
-        if ($dir === null) {
+        $requestedDir = $_GET['dir'] ?? '';
+        $dir = validatePath(is_string($requestedDir) ? trim($requestedDir, '/') : '', $baseDir);
+        $dirValid = $dir !== null;
+
+        // Ungültiger Pfad: nur anzeigen, nie schreiben. Bis 2.0.0 fiel das
+        // Script hier auf das Basisverzeichnis zurück und legte den Schutz
+        // (oder das Löschen) dort an.
+        if (!$dirValid) {
             $dir = $baseDir;
             $message = 'Ungültiges Verzeichnis. Zeige Basisverzeichnis.';
             $messageType = 'error';
         }
 
+        $htaccessPath = $dir . DIRECTORY_SEPARATOR . '.htaccess';
+        $availableUsers = getUsers();
+
         // Verzeichnisschutz erstellen/bearbeiten
-        if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['safedir']) || isset($_POST['editdir']))) {
+        if ($dirValid && $_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['safedir']) || isset($_POST['editdir']))) {
             if (!validateCsrfToken()) {
                 $message = 'Sicherheitsfehler: Ungültiges Token. Bitte Seite neu laden.';
                 $messageType = 'error';
             } else {
                 $selectedUsers = $_POST['user'] ?? [];
-                $title = $_POST['title'] ?? 'Geschützt von www.powerscripts.org';
-                $title = preg_replace('/["\r\n]/', '', $title); // Gefährliche Zeichen entfernen
+                $title = $_POST['title'] ?? '';
+                // Anführungszeichen, Backslash und Zeilenumbrüche würden die
+                // AuthName-Zeile aufbrechen.
+                $title = is_string($title) ? trim((string) preg_replace('/["\\\\\r\n]/', '', $title)) : '';
+                if ($title === '') {
+                    $title = 'Geschützt von www.powerscripts.org';
+                }
+                $title = mb_substr($title, 0, 50);
 
-                if (empty($selectedUsers)) {
+                // Nur vorhandene Benutzer übernehmen
+                $validUsers = [];
+                foreach (is_array($selectedUsers) ? $selectedUsers : [] as $user) {
+                    if (is_string($user) && in_array($user, $availableUsers, true) && !in_array($user, $validUsers, true)) {
+                        $validUsers[] = $user;
+                    }
+                }
+
+                if ($validUsers === []) {
                     $message = 'Bitte mindestens einen Benutzer auswählen.';
                     $messageType = 'error';
+                } elseif (!writeProtection($htaccessPath, $title, $validUsers)) {
+                    $message = 'Fehler: .htaccess konnte nicht geschrieben werden.';
+                    $messageType = 'error';
                 } else {
-                    $htpasswdPath = getPasswordFilePath();
-                    $htaccessPath = $dir . DIRECTORY_SEPARATOR . '.htaccess';
-
-                    // Validiere ausgewählte Benutzer
-                    $validUsers = [];
-                    foreach ($selectedUsers as $user) {
-                        if (preg_match('/^[a-zA-Z0-9_-]+$/', (string) $user)) {
-                            $validUsers[] = $user;
-                        }
-                    }
-
-                    $htaccessContent = "AuthType Basic\n";
-                    $htaccessContent .= "AuthName \"" . $title . "\"\n";
-                    $htaccessContent .= "AuthUserFile " . $htpasswdPath . "\n";
-                    $htaccessContent .= "require user " . implode(' ', $validUsers) . "\n";
-
-                    $result = file_put_contents($htaccessPath, $htaccessContent, LOCK_EX);
-                    if ($result === false) {
-                        $message = 'Fehler: .htaccess konnte nicht erstellt werden.';
-                        $messageType = 'error';
-                    } else {
-                        $message = 'Verzeichnisschutz erfolgreich erstellt/aktualisiert.';
-                        $messageType = 'success';
-                    }
+                    $message = 'Verzeichnisschutz für ' . getDisplayPath($dir, $baseDir) . ' erfolgreich erstellt/aktualisiert.';
+                    $messageType = 'success';
                 }
             }
         }
 
         // Verzeichnisschutz löschen
-        if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['releasedir'])) {
+        if ($dirValid && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['releasedir'])) {
             if (!validateCsrfToken()) {
                 $message = 'Sicherheitsfehler: Ungültiges Token. Bitte Seite neu laden.';
                 $messageType = 'error';
+            } elseif (readProtection($htaccessPath) === null) {
+                $message = 'Für dieses Verzeichnis ist kein Schutz eingerichtet.';
+                $messageType = 'error';
+            } elseif (removeProtection($htaccessPath)) {
+                $message = 'Verzeichnisschutz für ' . getDisplayPath($dir, $baseDir) . ' erfolgreich gelöscht.';
+                $messageType = 'success';
             } else {
-                $htaccessPath = $dir . DIRECTORY_SEPARATOR . '.htaccess';
-                if (file_exists($htaccessPath)) {
-                    if (unlink($htaccessPath)) {
-                        $message = 'Verzeichnisschutz erfolgreich gelöscht.';
-                        $messageType = 'success';
-                    } else {
-                        $message = 'Fehler: .htaccess konnte nicht gelöscht werden.';
-                        $messageType = 'error';
-                    }
-                }
+                $message = 'Fehler: .htaccess konnte nicht geändert werden.';
+                $messageType = 'error';
             }
         }
 
@@ -476,56 +644,49 @@ switch ($page) {
 
         // Verzeichnis-Navigation anzeigen
         echo '<h3>Verzeichnisse</h3>';
-        echo '<p>Aktuell: <strong>' . e(getRelativePath($dir, $baseDir)) . '</strong></p>';
+        echo '<p>Aktuell: <strong>' . e(getDisplayPath($dir, $baseDir)) . '</strong></p>';
 
-        $handle = opendir($dir);
-        if ($handle) {
-            while (($entry = readdir($handle)) !== false) {
-                if ($entry === '.') {
-                    continue;
-                }
+        if ($dir !== $baseDir) {
+            $parentRelative = getRelativePath(dirname($dir), $baseDir);
+            echo '<a href="./paccess.php?page=dirs&amp;dir=' . e(rawurlencode($parentRelative)) . '">.. (eine Ebene höher)</a><br>';
+        }
 
-                $fullEntryPath = $dir . DIRECTORY_SEPARATOR . $entry;
-
-                if ($entry === '..') {
-                    $parentDir = dirname($dir);
-                    if (str_starts_with($parentDir, realpath($baseDir))) {
-                        $relativePath = getRelativePath($parentDir, $baseDir);
-                        echo '<a href="./paccess.php?page=dirs&amp;dir=' . e(urlencode($relativePath)) . '">..</a><br>';
-                    }
-                } elseif (is_dir($fullEntryPath)) {
-                    $relativePath = getRelativePath($fullEntryPath, $baseDir);
-                    echo '<a href="./paccess.php?page=dirs&amp;dir=' . e(urlencode($relativePath)) . '">' . e($entry) . '</a><br>';
-                }
+        // Unterverzeichnisse alphabetisch; versteckte (.git usw.) bleiben außen vor
+        $subDirs = [];
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry !== '' && $entry[0] !== '.' && is_dir($dir . DIRECTORY_SEPARATOR . $entry)) {
+                $subDirs[] = $entry;
             }
-            closedir($handle);
+        }
+        natcasesort($subDirs);
+        foreach ($subDirs as $entry) {
+            $fullEntryPath = $dir . DIRECTORY_SEPARATOR . $entry;
+            $relativePath = getRelativePath($fullEntryPath, $baseDir);
+            $protected = readProtection($fullEntryPath . DIRECTORY_SEPARATOR . '.htaccess') !== null;
+            echo '<a href="./paccess.php?page=dirs&amp;dir=' . e(rawurlencode($relativePath)) . '">' . e($entry) . '</a>'
+                . ($protected ? ' <span class="protected">geschützt</span>' : '') . '<br>';
+        }
+        if ($subDirs === []) {
+            echo '<p>Keine Unterverzeichnisse.</p>';
         }
 
         // Prüfen ob User existieren
-        $htpasswdFile = getPasswordFilePath();
-        if (!file_exists($htpasswdFile)) {
+        if ($availableUsers === []) {
             echo '<p class="error">Es sind noch keine User angelegt! Bitte zuerst unter "User" Benutzer anlegen.</p>';
             break;
         }
 
-        // User laden
-        $availableUsers = [];
-        $lines = file($htpasswdFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        foreach ($lines as $line) {
-            $parts = explode(':', $line, 2);
-            if (isset($parts[0]) && ($parts[0] !== '' && $parts[0] !== '0')) {
-                $availableUsers[] = $parts[0];
-            }
-        }
+        $protection = readProtection($htaccessPath);
+        $formAction = 'paccess.php?page=dirs&dir=' . rawurlencode(getRelativePath($dir, $baseDir));
 
-        $htaccessPath = $dir . DIRECTORY_SEPARATOR . '.htaccess';
-        $dirRelative = getRelativePath($dir, $baseDir);
-
-        if (!file_exists($htaccessPath)):
+        if ($protection === null):
             // Verzeichnisschutz erstellen
             ?>
-            <h3>Verzeichnisschutz erstellen</h3>
-            <form action="paccess.php?page=dirs&amp;dir=<?php echo e(urlencode($dirRelative)); ?>" method="post">
+            <h3>Verzeichnisschutz erstellen für <?php echo e(getDisplayPath($dir, $baseDir)); ?></h3>
+            <?php if (is_file($htaccessPath)): ?>
+            <p>Die vorhandene .htaccess bleibt erhalten, PowerAccess ergänzt nur seinen eigenen Abschnitt.</p>
+            <?php endif; ?>
+            <form action="<?php echo e($formAction); ?>" method="post">
                 <input type="hidden" name="csrf_token" value="<?php echo e($_SESSION['csrf_token']); ?>">
                 <input type="hidden" name="safedir" value="1">
                 <table class="form">
@@ -548,35 +709,25 @@ switch ($page) {
             <?php
         else:
             // Bestehenden Schutz bearbeiten
-            $currentUsers = [];
-            $authName = '';
-            $htaccessContent = file_get_contents($htaccessPath);
-
-            if (preg_match('/require user (.+)$/m', $htaccessContent, $matches)) {
-                $currentUsers = preg_split('/\s+/', trim($matches[1]));
-            }
-            if (preg_match('/AuthName "([^"]+)"/', $htaccessContent, $matches)) {
-                $authName = $matches[1];
-            }
             ?>
-            <h3>Verzeichnisschutz bearbeiten</h3>
-            <form action="paccess.php?page=dirs&amp;dir=<?php echo e(urlencode($dirRelative)); ?>" method="post">
+            <h3>Verzeichnisschutz bearbeiten für <?php echo e(getDisplayPath($dir, $baseDir)); ?></h3>
+            <?php if ($protection['other']): ?>
+            <p>Die .htaccess enthält weitere Regeln. PowerAccess ändert und löscht nur seinen eigenen Abschnitt.</p>
+            <?php endif; ?>
+            <form action="<?php echo e($formAction); ?>" method="post">
                 <input type="hidden" name="csrf_token" value="<?php echo e($_SESSION['csrf_token']); ?>">
                 <input type="hidden" name="editdir" value="1">
                 <table class="form">
                     <tr>
                         <td colspan="2">
                             <label for="title">Titel:</label><br>
-                            <input type="text" name="title" id="title" size="30" maxlength="50" value="<?php echo e($authName); ?>">
+                            <input type="text" name="title" id="title" size="30" maxlength="50" value="<?php echo e($protection['title']); ?>">
                         </td>
                     </tr>
                     <tr><td colspan="2"><strong>Benutzer auswählen:</strong></td></tr>
                     <?php foreach ($availableUsers as $user): ?>
                     <tr>
-                        <td><input type="checkbox" name="user[]" value="<?php echo e($user); ?>" id="e_<?php echo e($user); ?>"
-                            <?php if (in_array($user, $currentUsers, true)) {
-                echo 'checked';
-            } ?>></td>
+                        <td><input type="checkbox" name="user[]" value="<?php echo e($user); ?>" id="e_<?php echo e($user); ?>"<?php echo in_array($user, $protection['users'], true) ? ' checked' : ''; ?>></td>
                         <td><label for="e_<?php echo e($user); ?>"><?php echo e($user); ?></label></td>
                     </tr>
                     <?php endforeach; ?>
@@ -585,7 +736,7 @@ switch ($page) {
             </form>
 
             <h3>Verzeichnisschutz löschen</h3>
-            <form action="paccess.php?page=dirs&amp;dir=<?php echo e(urlencode($dirRelative)); ?>" method="post">
+            <form action="<?php echo e($formAction); ?>" method="post">
                 <input type="hidden" name="csrf_token" value="<?php echo e($_SESSION['csrf_token']); ?>">
                 <input type="hidden" name="releasedir" value="1">
                 <input type="submit" value="Verzeichnisschutz löschen" onclick="return confirm('Wirklich löschen?');">
@@ -610,6 +761,12 @@ switch ($page) {
                 Kopiere die "paccess.php" in ein Verzeichnis direkt unter deinem Hauptverzeichnis auf dem Server.
                 Wenn du in "/htdocs" deine Webdateien ablegst, erstelle dort einen Ordner und kopiere die Datei hinein.
                 Rufe dann "paccess.php" im Browser auf. Es empfiehlt sich, zuerst einen Verzeichnisschutz über das PowerAccess-Verzeichnis zu legen.
+            </li>
+            <li>
+                <strong>Welche Verzeichnisse kann ich schützen?</strong><br>
+                Alle Verzeichnisse in dem Ordner, in dem das PowerAccess-Verzeichnis liegt, und darunter, also bei der
+                empfohlenen Ablage die ganze Website samt PowerAccess selbst. Eine vorhandene .htaccess bleibt erhalten:
+                PowerAccess schreibt nur einen eigenen, markierten Abschnitt und entfernt beim Löschen auch nur diesen.
             </li>
             <li>
                 <strong>Kann ich das Passwort später noch ändern?</strong><br>

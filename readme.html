@@ -159,6 +159,7 @@ hr {
                 <li><a href="#docker">Docker-Konfiguration</a></li>
                 <li><a href="#entwicklung">Entwicklung</a></li>
                 <li><a href="#technisch">Technische Details</a></li>
+                <li><a href="#version-201">Version 2.0.1</a></li>
                 <li><a href="#migration">Migration auf PHP 8.4</a></li>
                 <li><a href="#lizenz">Lizenz</a></li>
             </ul>
@@ -225,7 +226,7 @@ hr {
             <li>Repository klonen oder ZIP herunterladen:
                 <pre><code>git clone https://github.com/schubertnico/PowerAccess.git</code></pre>
             </li>
-            <li>Das Verzeichnis <code>PowerAccess</code> (oder nur die <code>paccess.php</code>) auf deinen Webserver hochladen.</li>
+            <li>Das Verzeichnis <code>PowerAccess</code> (oder nur die <code>paccess.php</code>) als eigenen Ordner direkt in dein Webverzeichnis hochladen, z. B. nach <code>htdocs/PowerAccess/</code>. PowerAccess verwaltet alle Verzeichnisse ab dem Ordner darüber, bei dieser Ablage also die ganze Website samt dem PowerAccess-Ordner selbst. Ein anderes Basisverzeichnis lässt sich über die Umgebungsvariable <code>PA_BASE_DIR</code> festlegen.</li>
             <li>Stelle sicher, dass das Verzeichnis Schreibrechte hat:
                 <pre><code>chmod 755 /pfad/zu/PowerAccess</code></pre>
             </li>
@@ -298,6 +299,7 @@ docker compose up -d</code></pre>
             <tr><td>PHP-Version</td><td>8.4</td></tr>
             <tr><td>Webserver</td><td>Apache 2.4</td></tr>
             <tr><td>Error-Log</td><td><code>./logs/php-error.log</code></td></tr>
+            <tr><td>Basisverzeichnis</td><td><code>PA_BASE_DIR=/var/www/html</code> (das Repository, darin z. B. <code>testdir/</code>)</td></tr>
         </table>
 
         <h3>Docker-Befehle</h3>
@@ -371,7 +373,7 @@ composer run rector</code></pre>
         <p>Diese Dateien werden von PowerAccess zur Laufzeit erstellt:</p>
         <ul>
             <li><code>.htpasswd</code> - Enthält die verschlüsselten Benutzer-Passwörter</li>
-            <li><code>.htaccess</code> - Wird in geschützten Verzeichnissen erstellt</li>
+            <li><code>.htaccess</code> - Wird in geschützten Verzeichnissen erstellt. PowerAccess schreibt dort nur einen eigenen Abschnitt zwischen <code># BEGIN PowerAccess</code> und <code># END PowerAccess</code>; vorhandene Regeln (etwa Rewrite-Regeln) bleiben erhalten. Dateien aus Version 2.0.0 und älter werden erkannt und beim nächsten Speichern umgestellt.</li>
         </ul>
 
         <h3>Sicherheitsfunktionen im Code</h3>
@@ -379,10 +381,26 @@ composer run rector</code></pre>
             <tr><th>Funktion</th><th>Beschreibung</th></tr>
             <tr><td><code>e()</code></td><td>Escaped HTML-Ausgaben (XSS-Schutz)</td></tr>
             <tr><td><code>validateCsrfToken()</code></td><td>Validiert CSRF-Tokens</td></tr>
-            <tr><td><code>validatePath()</code></td><td>Prüft Pfade auf Path Traversal</td></tr>
+            <tr><td><code>getBaseDir()</code></td><td>Ermittelt das Basisverzeichnis (Ordner über PowerAccess oder <code>PA_BASE_DIR</code>)</td></tr>
+            <tr><td><code>validatePath()</code></td><td>Prüft Pfade auf Path Traversal; nur das Basisverzeichnis und darunter</td></tr>
             <tr><td><code>getPasswordFilePath()</code></td><td>Gibt den Pfad zur .htpasswd zurück</td></tr>
-            <tr><td><code>getRelativePath()</code></td><td>Berechnet relative Pfade für die Anzeige</td></tr>
+            <tr><td><code>getRelativePath()</code></td><td>Pfad relativ zum Basisverzeichnis für Adressen und Anzeige</td></tr>
+            <tr><td><code>readProtection()</code>, <code>writeProtection()</code>, <code>removeProtection()</code></td><td>Lesen, Schreiben und Entfernen nur des PowerAccess-Abschnitts einer .htaccess</td></tr>
         </table>
+
+        <hr>
+
+        <h2 id="version-201">Version 2.0.1</h2>
+        <p>Fehlerbehebung für die Verzeichnisverwaltung von 2.0.0.</p>
+        <ul>
+            <li><strong>Unterordner wieder erreichbar:</strong> Die Verweise auf Unterverzeichnisse lauteten <code>../ordner</code> und wurden von der eigenen Pfadprüfung abgelehnt; jeder Klick endete mit „Ungültiges Verzeichnis“.</li>
+            <li><strong>Schutz landet im richtigen Ordner:</strong> Bei einem abgelehnten Pfad schrieb 2.0.0 die <code>.htaccess</code> stillschweigend in den PowerAccess-Ordner (und „Verzeichnisschutz löschen“ entfernte dort den Schutz). Jetzt wird bei einem ungültigen Pfad nichts geschrieben oder gelöscht.</li>
+            <li><strong>Basisverzeichnis wie in 1.x:</strong> Verwaltet wird wieder der Ordner über PowerAccess, also bei der empfohlenen Ablage die ganze Website. Einstellbar über <code>PA_BASE_DIR</code>.</li>
+            <li><strong>Vorhandene .htaccess bleibt erhalten:</strong> PowerAccess ändert und löscht nur noch seinen eigenen, markierten Abschnitt.</li>
+            <li><strong>Pfadprüfung verschärft:</strong> Ein Nachbarordner wie <code>/var/www/html2</code> gilt nicht mehr als Teil von <code>/var/www/html</code>.</li>
+            <li><strong>Übersicht:</strong> Unterordner alphabetisch, versteckte Ordner ausgeblendet, geschützte Ordner markiert.</li>
+            <li><strong>Robustere Formulare:</strong> Nur vorhandene Benutzer werden übernommen, manipulierte Eingaben führen zu einer Meldung statt zu einem Fehler 500.</li>
+        </ul>
 
         <hr>
 
